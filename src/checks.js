@@ -1,0 +1,122 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const LIFECYCLE = ['preinstall', 'install', 'postinstall'];
+const REMOTE_SPEC = /^(?:git(?:\+https?|\+ssh)?|https?:\/\/|git@|github:|gitlab:|bitbucket:|file:|link:)/i;
+
+function tally(findings) {
+  return {
+    errors: findings.filter((f) => f.severity === 'error').length,
+    warnings: findings.filter((f) => f.severity === 'warn').length,
+    info: findings.filter((f) => f.severity === 'info').length,
+  };
+}
+
+/**
+ * Inspect a package directory and return structured findings.
+ * No network calls, no dependencies, no execution of package code.
+ */
+export function checkProject(root = '.') {
+  const absoluteRoot = path.resolve(root);
+  const findings = [];
+  const add = (id, severity, title, detail, fix) => {
+    findings.push({ id, severity, title, detail, fix });
+  };
+
+  const pkgPath = path.join(absoluteRoot, 'package.json');
+  if (!fs.existsSync(pkgPath)) {
+    add('no-package-json', 'error', 'No package.json found', `Nothing to check in ${absoluteRoot}.`, 'Run this inside a Node package.');
+    return { root: absoluteRoot, package: null, findings, summary: tally(findings) };
+  }
+
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  } catch (error) {
+    add('invalid-json', 'error', 'package.json is not valid JSON', error.message, 'Fix the JSON syntax and run again.');
+    return { root: absoluteRoot, package: null, findings, summary: tally(findings) };
+  }
+
+  if (!pkg.name) add('no-name', 'error', 'Missing "name"', 'npm requires a package name.', 'Add a "name" field to package.json.');
+  if (!pkg.version) add('no-version', 'error', 'Missing "version"', 'npm requires a version.', 'Add a "version" field, e.g. "0.1.0".');
+  if (!pkg.description) add('no-description', 'warn', 'Missing "description"', 'The package page will be blank in npm search.', 'Add a one-line "description".');
+  if (!pkg.license) add('no-license', 'warn', 'Missing "license"', 'Consumers cannot tell what they may do with the package.', 'Add "license": "MIT" (or your chosen license).');
+  if (!pkg.repository) add('no-repository', 'warn', 'Missing "repository"', 'npm cannot link the package to its source.', 'Add a "repository" object with the GitHub URL.');
+  if (!pkg.engines?.node) add('no-engines', 'warn', 'Missing "engines.node"', 'Users cannot tell which Node versions are supported.', 'Add "engines": { "node": ">=18" }.');
+  if (!pkg.files && !fs.existsSync(path.join(absoluteRoot, '.npmignore'))) {
+    add('no-files-field', 'info', 'No "files" or .npmignore', 'Everything not ignored by git may be published.', 'Add a "files" array to keep the tarball small.');
+  }
+
+  for (const script of LIFECYCLE) {
+    if (pkg.scripts?.[script]) {
+      add(`lifecycle-${script}`, 'warn', `Lifecycle script "${script}"`,
+        `npm v12 defaults allowScripts to off, so this script will not run unless the user opts in.`,
+        'Avoid install scripts, or document: npm approve-scripts --allow-scripts-pending');
+    }
+  }
+
+  const depFields = ['dependencies', 'devDependencies', 'optionalDependencies'];
+  for (const field of depFields) {
+    for (const [name, spec] of Object.entries(pkg[field] || {})) {
+      if (typeof spec === 'string' && REMOTE_SPEC.test(spec)) {
+        add(`remote-dep-${name}`, 'warn', `Remote dependency: ${name}`,
+          `${field} uses "${spec}". npm v12 defaults --allow-git and --allow-remote to none.`,
+          'Publish a registry package, or document the required npm flags.');
+      }
+    }
+  }
+
+  const binPaths = typeof pkg.bin === 'string' ? { [pkg.name]: pkg.bin } : (pkg.bin || {});
+  for (const [name, target] of Object.entries(binPaths)) {
+    if (typeof target === 'string' && !fs.existsSync(path.join(absoluteRoot, target))) {
+      add(`missing-bin-${name}`, 'error', `Missing bin file for "${name}"`, `${target} does not exist in the package.`, 'Create the file or fix the "bin" path.');
+    }
+  }
+
+  if (pkg.name?.startsWith('@') && !pkg.publishConfig?.access) {
+    add('scoped-access', 'warn', 'Scoped package without publishConfig.access',
+      'Scoped packages default to restricted, which breaks npx for public users.',
+      'Add "publishConfig": { "access": "public" }.');
+  }
+
+  const lockPath = path.join(absoluteRoot, 'package-lock.json');
+  if (!fs.existsSync(lockPath)) {
+    add('no-lockfile', 'info', 'No package-lock.json', 'Reproducible installs need a committed lockfile.', 'Run npm install and commit the lockfile.');
+  } else {
+    let lock;
+    try {
+      lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      const rootEntry = lock.packages?.[''] || {};
+      if (pkg.version && rootEntry.version && pkg.version !== rootEntry.version) {
+        add('lock-version-drift', 'warn', 'Lockfile version drift',
+          `package.json is ${pkg.version}, lockfile is ${rootEntry.version}.`,
+          'Run npm install to update the lockfile.');
+      }
+      for (const field of depFields) {
+        for (const name of Object.keys(pkg[field] || {})) {
+          if (!(name in (rootEntry[field] || {}))) {
+            add(`lock-missing-${name}`, 'warn', `Lockfile missing ${name}`,
+              `${name} is in ${field} but not in the lockfile root entry.`,
+              'Run npm install to sync the lockfile.');
+          }
+        }
+      }
+    } catch (error) {
+      add('invalid-lockfile', 'warn', 'package-lock.json is not valid JSON', error.message, 'Regenerate the lockfile with npm install.');
+    }
+  }
+
+  const npmrcPath = path.join(absoluteRoot, '.npmrc');
+  if (fs.existsSync(npmrcPath)) {
+    const contents = fs.readFileSync(npmrcPath, 'utf8');
+    if (/_authToken\s*=/.test(contents)) {
+      add('npmrc-token', 'error', 'Auth token in local .npmrc',
+        'A registry token in the repo directory can be committed by accident.',
+        'Remove the token from .npmrc and use a user-level ~/.npmrc instead.');
+    }
+  }
+
+  const order = { error: 0, warn: 1, info: 2 };
+  findings.sort((a, b) => order[a.severity] - order[b.severity] || a.id.localeCompare(b.id));
+  return { root: absoluteRoot, package: pkg, findings, summary: tally(findings) };
+}

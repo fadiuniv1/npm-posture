@@ -1,0 +1,48 @@
+{
+  "name": "npm-posture",
+  "version": "0.1.0",
+  "description": "Check whether your npm package is ready for npm v12's install-time security defaults. Zero dependencies.",
+  "type": "module",
+  "bin": {
+    "npm-posture": "bin/npm-posture.js"
+  },
+  "main": "src/checks.js",
+  "exports": {
+    ".": "./src/checks.js",
+    "./cli": "./src/cli.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "start": "node bin/npm-posture.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "npm",
+    "security",
+    "supply-chain",
+    "cli",
+    "npm-v12",
+    "package",
+    "lint",
+    "audit",
+    "devtools"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fadiuniv1/npm-posture.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fadiuniv1/npm-posture/issues"
+  },
+  "homepage": "https://github.com/fadiuniv1/npm-posture#readme"
+}
