@@ -1,6 +1,6 @@
 {
   "name": "npm-posture",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Check whether your npm package is ready for npm v12's install-time security defaults. Zero dependencies.",
   "type": "module",
   "bin": {

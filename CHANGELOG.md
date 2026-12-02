@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- CI workflow check: flags publish jobs that use a long-lived npm token
+  (`NODE_AUTH_TOKEN`, `NPM_TOKEN`, `_authToken`) instead of npm OIDC trusted
+  publishing. Clean workflows using `permissions: id-token: write` are not
+  flagged.
+
+### Changed
+
+- Version bumped to 0.2.0.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added

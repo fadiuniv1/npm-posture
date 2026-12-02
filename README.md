@@ -79,6 +79,7 @@ npm-posture [path] [options]
 | Lockfile drift or missing lockfile | warn / info | Reproducibility |
 | Scoped package without `publishConfig.access` | warn | Defaults to restricted, breaking public `npx` |
 | No `files` field or `.npmignore` | info | Everything not git-ignored gets published |
+| CI workflow publishing with a long-lived token | warn | npm v12 prefers OIDC trusted publishing over static tokens |
 
 ## Use in CI
 
@@ -128,7 +129,7 @@ console.log(formatReport(result));
 
 ## Roadmap
 
-- [ ] Check CI workflows for deprecated publish patterns
+- [x] Check CI workflows for deprecated publish patterns
 - [ ] `npm-posture fix` to apply safe fixes automatically
 - [ ] `--baseline` to ignore known findings and fail only on new ones
 - [ ] SARIF output for GitHub code scanning

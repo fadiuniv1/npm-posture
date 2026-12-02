@@ -83,6 +83,55 @@ test('flags a token in .npmrc', (t) => {
   assert.ok(r.findings.some((f) => f.id === 'npmrc-token' && f.severity === 'error'));
 });
 
+test('flags CI workflows that publish with a long-lived token', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', { name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT' });
+  tmp.write('.github/workflows/publish.yml', [
+    'name: Publish',
+    'on:',
+    '  push:',
+    "    tags: ['v*']",
+    'permissions:',
+    '  contents: read',
+    'jobs:',
+    '  publish:',
+    '    steps:',
+    '      - run: npm ci',
+    '      - run: npm publish',
+    '        env:',
+    '          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}',
+    '',
+  ].join('\n'));
+  const r = checkProject(tmp.dir);
+  const finding = r.findings.find((f) => f.id === 'ci-publish-token');
+  assert.ok(finding, 'expected a ci-publish-token finding');
+  assert.equal(finding.severity, 'warn');
+  assert.match(finding.detail, /npm v12 prefers OIDC trusted publishing/);
+});
+
+test('does not flag CI publish when OIDC trusted publishing is used', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', { name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT' });
+  tmp.write('.github/workflows/publish.yml', [
+    'name: Publish',
+    'on:',
+    '  push:',
+    "    tags: ['v*']",
+    'permissions:',
+    '  contents: read',
+    '  id-token: write',
+    'jobs:',
+    '  publish:',
+    '    steps:',
+    '      - run: npm publish',
+    '',
+  ].join('\n'));
+  const r = checkProject(tmp.dir);
+  assert.ok(!r.findings.some((f) => f.id === 'ci-publish-token'));
+});
+
 test('a clean package has no error findings', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);

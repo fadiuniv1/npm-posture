@@ -3,6 +3,9 @@ import path from 'node:path';
 
 const LIFECYCLE = ['preinstall', 'install', 'postinstall'];
 const REMOTE_SPEC = /^(?:git(?:\+https?|\+ssh)?|https?:\/\/|git@|github:|gitlab:|bitbucket:|file:|link:)/i;
+const PUBLISH_STEP = /\b(?:npm|pnpm|yarn)\s+publish\b/i;
+const TRUSTED_PUBLISH = /id-?token[\s:]*write|idtoken/i;
+const TOKEN_SECRET = /(?:NODE_AUTH_TOKEN|NPM_TOKEN|AUTH_TOKEN|_authToken)/i;
 
 function tally(findings) {
   return {
@@ -114,6 +117,34 @@ export function checkProject(root = '.') {
         'A registry token in the repo directory can be committed by accident.',
         'Remove the token from .npmrc and use a user-level ~/.npmrc instead.');
     }
+  }
+
+  const workflowsDir = path.join(absoluteRoot, '.github', 'workflows');
+  let workflowFiles = [];
+  try {
+    if (fs.existsSync(workflowsDir) && fs.statSync(workflowsDir).isDirectory()) {
+      workflowFiles = fs.readdirSync(workflowsDir)
+        .filter((name) => /\.(ya?ml)$/i.test(name))
+        .map((name) => path.join(workflowsDir, name))
+        .sort();
+    }
+  } catch {
+    workflowFiles = [];
+  }
+  for (const workflowPath of workflowFiles) {
+    const workflowRel = path.relative(absoluteRoot, workflowPath).split(path.sep).join('/');
+    let workflow;
+    try {
+      workflow = fs.readFileSync(workflowPath, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!PUBLISH_STEP.test(workflow)) continue;
+    if (TRUSTED_PUBLISH.test(workflow)) continue;
+    if (!TOKEN_SECRET.test(workflow)) continue;
+    add('ci-publish-token', 'warn', `CI publish in ${workflowRel}`,
+      `${workflowRel} publishes with a long-lived npm token. npm v12 prefers OIDC trusted publishing over static tokens.`,
+      'Switch the publish job to npm trusted publishing (permissions: id-token: write) and remove the token secret.');
   }
 
   const order = { error: 0, warn: 1, info: 2 };

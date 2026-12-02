@@ -1,6 +1,6 @@
 import { checkProject } from './checks.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 const HELP = `npm-posture — check if your package is ready for npm v12
 
@@ -11,10 +11,11 @@ Options:
   --json              Machine-readable output
   --strict            Exit non-zero for warnings too
   -v, --version       Print version
-  -h, --help          Show this help
+  -h, --help          Show help
 
 Checks package metadata, lifecycle scripts, remote dependencies, bin paths,
-lockfile drift, publish settings and accidental auth tokens. No network calls.
+lockfile drift, publish settings, CI publish configuration and accidental auth
+tokens. No network calls.
 
 Examples:
   npm-posture .
