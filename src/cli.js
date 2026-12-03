@@ -1,6 +1,8 @@
+import { createRequire } from 'node:module';
 import { checkProject } from './checks.js';
 
-const VERSION = '0.2.0';
+const require = createRequire(import.meta.url);
+const VERSION = require('../package.json').version;
 
 const HELP = `npm-posture — check if your package is ready for npm v12
 

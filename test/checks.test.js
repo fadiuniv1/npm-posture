@@ -132,6 +132,72 @@ test('does not flag CI publish when OIDC trusted publishing is used', (t) => {
   assert.ok(!r.findings.some((f) => f.id === 'ci-publish-token'));
 });
 
+test('local file and link specs are not remote dependencies', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', {
+    name: 'demo',
+    version: '1.0.0',
+    description: 'demo',
+    license: 'MIT',
+    dependencies: { local: 'file:../local', linked: 'link:../linked' },
+  });
+  const r = checkProject(tmp.dir);
+  assert.ok(!r.findings.some((f) => f.id.startsWith('remote-dep-')));
+});
+
+test('an unrelated job cannot hide a token publish job', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', { name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT' });
+  tmp.write('.github/workflows/publish.yml', [
+    'name: Publish',
+    'on:',
+    '  push:',
+    'permissions:',
+    '  contents: read',
+    'jobs:',
+    '  docs:',
+    '    permissions:',
+    '      id-token: write',
+    '    steps:',
+    '      - run: echo docs',
+    '  publish:',
+    '    steps:',
+    '      - run: npm publish',
+    '        env:',
+    '          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}',
+    '',
+  ].join('\n'));
+  const r = checkProject(tmp.dir);
+  assert.ok(r.findings.some((f) => f.id === 'ci-publish-token'));
+});
+
+test('a token mention in another job is not a publish finding', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', { name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT' });
+  tmp.write('.github/workflows/publish.yml', [
+    'name: Publish',
+    'on:',
+    '  push:',
+    'permissions:',
+    '  contents: read',
+    'jobs:',
+    '  test:',
+    '    steps:',
+    '      - run: echo NPM_TOKEN',
+    '  publish:',
+    '    permissions:',
+    '      id-token: write',
+    '    steps:',
+    '      - run: npm publish',
+    '',
+  ].join('\n'));
+  const r = checkProject(tmp.dir);
+  assert.ok(!r.findings.some((f) => f.id === 'ci-publish-token'));
+});
+
 test('a clean package has no error findings', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);
