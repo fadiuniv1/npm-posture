@@ -2,10 +2,60 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const LIFECYCLE = ['preinstall', 'install', 'postinstall'];
-const REMOTE_SPEC = /^(?:git(?:\+https?|\+ssh)?|https?:\/\/|git@|github:|gitlab:|bitbucket:|file:|link:)/i;
+const REMOTE_SPEC = /^(?:git(?:\+https?|\+ssh)?|https?:\/\/|git@|github:|gitlab:|bitbucket:)/i;
 const PUBLISH_STEP = /\b(?:npm|pnpm|yarn)\s+publish\b/i;
 const TRUSTED_PUBLISH = /id-?token[\s:]*write|idtoken/i;
 const TOKEN_SECRET = /(?:NODE_AUTH_TOKEN|NPM_TOKEN|AUTH_TOKEN|_authToken)/i;
+
+function withoutComments(text) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+}
+
+function workflowPermissions(workflow) {
+  const lines = workflow.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
+  if (start < 0) return '';
+  const block = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^\S/.test(lines[i])) break;
+    block.push(lines[i]);
+  }
+  return block.join('\n');
+}
+
+function jobBlock(lines, index) {
+  let start = -1;
+  for (let i = index; i >= 0; i -= 1) {
+    if (/^ {2}[A-Za-z0-9_.-]+:\s*$/.test(lines[i])) {
+      start = i;
+      break;
+    }
+    if (/^\S/.test(lines[i])) break;
+  }
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^ {2}[A-Za-z0-9_.-]+:\s*$/.test(lines[i]) || /^\S/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+function publishJobs(workflow) {
+  const lines = workflow.split(/\r?\n/);
+  const jobs = [];
+  lines.forEach((line, index) => {
+    if (!PUBLISH_STEP.test(line)) return;
+    const block = jobBlock(lines, index);
+    jobs.push(block === null ? workflow : block);
+  });
+  return jobs;
+}
 
 function tally(findings) {
   return {
@@ -139,9 +189,13 @@ export function checkProject(root = '.') {
     } catch {
       continue;
     }
-    if (!PUBLISH_STEP.test(workflow)) continue;
-    if (TRUSTED_PUBLISH.test(workflow)) continue;
-    if (!TOKEN_SECRET.test(workflow)) continue;
+    const publishBlocks = publishJobs(withoutComments(workflow));
+    if (publishBlocks.length === 0) continue;
+    const workflowTrusted = TRUSTED_PUBLISH.test(workflowPermissions(withoutComments(workflow)));
+    const flagged = publishBlocks.some(
+      (block) => !workflowTrusted && !TRUSTED_PUBLISH.test(block) && TOKEN_SECRET.test(block)
+    );
+    if (!flagged) continue;
     add('ci-publish-token', 'warn', `CI publish in ${workflowRel}`,
       `${workflowRel} publishes with a long-lived npm token. npm v12 prefers OIDC trusted publishing over static tokens.`,
       'Switch the publish job to npm trusted publishing (permissions: id-token: write) and remove the token secret.');

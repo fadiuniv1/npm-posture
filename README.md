@@ -39,7 +39,7 @@ npm-posture: /path/to/my-package
          package.json is 1.1.0, lockfile is 1.0.0.
          fix: Run npm install to update the lockfile.
 
-Summary: 1 error(s), 2 warning(s), 1 info.
+Summary: 1 error(s), 2 warning(s), 0 info.
 ```
 
 ## Install
