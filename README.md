@@ -134,6 +134,14 @@ console.log(formatReport(result));
 - [ ] `--baseline` to ignore known findings and fail only on new ones
 - [ ] SARIF output for GitHub code scanning
 
+## What it does not check
+
+- It does **not** publish packages, contact npm, or make network calls.
+- It does **not** prove a package is safe; it checks for common npm v12 readiness/config issues.
+- It does **not** audit dependency vulnerabilities (use 
+pm audit/other tools for that).
+
 ## License
 
 MIT © npm-posture contributors
+
