@@ -133,9 +133,14 @@ export function checkProject(root = '.') {
   }
 
   const lockPath = path.join(absoluteRoot, 'package-lock.json');
-  if (!fs.existsSync(lockPath)) {
-    add('no-lockfile', 'info', 'No package-lock.json', 'Reproducible installs need a committed lockfile.', 'Run npm install and commit the lockfile.');
-  } else {
+  const hasAnyLockfile = [
+    lockPath,
+    path.join(absoluteRoot, 'pnpm-lock.yaml'),
+    path.join(absoluteRoot, 'yarn.lock'),
+  ].some((candidate) => fs.existsSync(candidate));
+  if (!hasAnyLockfile) {
+    add('no-lockfile', 'info', 'No lockfile found', 'Reproducible installs need a committed lockfile (package-lock.json, pnpm-lock.yaml, or yarn.lock).', 'Run your package manager install and commit the lockfile.');
+  } else if (fs.existsSync(lockPath)) {
     let lock;
     try {
       lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
