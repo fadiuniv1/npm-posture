@@ -74,6 +74,17 @@ test('detects lockfile drift and missing bin files', (t) => {
   assert.ok(ids.includes('missing-bin-demo'));
 });
 
+test('pnpm and yarn lockfiles satisfy the lockfile check', (t) => {
+  for (const lockfile of ['pnpm-lock.yaml', 'yarn.lock']) {
+    const tmp = tempDir();
+    t.after(tmp.cleanup);
+    tmp.write('package.json', { name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT' });
+    tmp.write(lockfile, 'lockfileVersion: 1\n');
+    const r = checkProject(tmp.dir);
+    assert.ok(!r.findings.some((f) => f.id === 'no-lockfile'), lockfile);
+  }
+});
+
 test('flags a token in .npmrc', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);
