@@ -16,8 +16,20 @@ function withoutComments(text) {
 
 function workflowPermissions(workflow) {
   const lines = workflow.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
+  const start = lines.findIndex((line) => /^permissions:/.test(line));
   if (start < 0) return '';
+  const first = lines[start].slice(lines[start].indexOf(':') + 1).trim();
+  if (first) {
+    // Inline form: `permissions: { contents: read, id-token: write }`
+    // (flow mappings may span lines until the braces balance).
+    const inline = [first];
+    let depth = (first.match(/\{/g) || []).length - (first.match(/\}/g) || []).length;
+    for (let i = start + 1; depth > 0 && i < lines.length; i += 1) {
+      inline.push(lines[i]);
+      depth += (lines[i].match(/\{/g) || []).length - (lines[i].match(/\}/g) || []).length;
+    }
+    return inline.join('\n');
+  }
   const block = [];
   for (let i = start + 1; i < lines.length; i += 1) {
     if (/^\S/.test(lines[i])) break;
