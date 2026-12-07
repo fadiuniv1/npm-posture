@@ -109,6 +109,31 @@ test('pnpm lockfile missing dependencies are flagged', (t) => {
   assert.ok(!ids.includes('no-lockfile'));
 });
 
+test('yarn lockfile missing dependencies are flagged', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', {
+    name: 'demo', version: '1.0.0', description: 'demo', license: 'MIT',
+    dependencies: { present: '^1.0.0', absent: '^2.0.0', '@scope/pkg': '^3.0.0' },
+  });
+  tmp.write('yarn.lock', [
+    '# yarn lockfile v1',
+    '',
+    'present@^1.0.0:',
+    '  version "1.0.0"',
+    '',
+    '"@scope/pkg@^3.0.0":',
+    '  version "3.0.0"',
+    '',
+  ].join('\n'));
+  const r = checkProject(tmp.dir);
+  const ids = r.findings.map((f) => f.id);
+  assert.ok(ids.includes('lock-missing-absent'));
+  assert.ok(!ids.includes('lock-missing-present'));
+  assert.ok(!ids.includes('lock-missing-@scope/pkg'));
+  assert.ok(!ids.includes('no-lockfile'));
+});
+
 test('flags a token in .npmrc', (t) => {
   const tmp = tempDir();
   t.after(tmp.cleanup);

@@ -109,6 +109,27 @@ function pnpmRootDeps(text) {
   return deps;
 }
 
+function yarnLockDeps(text) {
+  const deps = new Set();
+  for (const line of text.split(/\r?\n/)) {
+    if (!line || line.startsWith('#') || /^\s/.test(line) || !line.endsWith(':')) continue;
+    const header = line.slice(0, -1);
+    for (let spec of header.split(',').map((s) => s.trim()).filter(Boolean)) {
+      spec = spec.replace(/^['"]|['"]$/g, '');
+      let name;
+      if (spec.startsWith('@')) {
+        const rangeAt = spec.indexOf('@', 1);
+        name = rangeAt > 0 ? spec.slice(0, rangeAt) : spec;
+      } else {
+        const rangeAt = spec.indexOf('@');
+        name = rangeAt > 0 ? spec.slice(0, rangeAt) : spec;
+      }
+      if (name) deps.add(name);
+    }
+  }
+  return deps;
+}
+
 function tally(findings) {
   return {
     errors: findings.filter((f) => f.severity === 'error').length,
@@ -228,6 +249,21 @@ export function checkProject(root = '.') {
       }
     } catch (error) {
       add('invalid-lockfile', 'warn', 'pnpm-lock.yaml could not be read', error.message, 'Regenerate the lockfile with pnpm install.');
+    }
+  } else if (fs.existsSync(path.join(absoluteRoot, 'yarn.lock'))) {
+    try {
+      const yarnDeps = yarnLockDeps(fs.readFileSync(path.join(absoluteRoot, 'yarn.lock'), 'utf8'));
+      for (const field of depFields) {
+        for (const name of Object.keys(pkg[field] || {})) {
+          if (!yarnDeps.has(name)) {
+            add(`lock-missing-${name}`, 'warn', `Lockfile missing ${name}`,
+              `${name} is in ${field} but not in yarn.lock.`,
+              'Run yarn install to sync the lockfile.');
+          }
+        }
+      }
+    } catch (error) {
+      add('invalid-lockfile', 'warn', 'yarn.lock could not be read', error.message, 'Regenerate the lockfile with yarn install.');
     }
   }
 
