@@ -69,6 +69,46 @@ function publishJobs(workflow) {
   return jobs;
 }
 
+function pnpmRootDeps(text) {
+  const deps = new Set();
+  const lines = text.split(/\r?\n/);
+  let inImporters = false;
+  let inRoot = false;
+  let section = null;
+  for (const line of lines) {
+    if (/^importers:\s*$/.test(line)) { inImporters = true; continue; }
+    if (inImporters) {
+      if (/^\S/.test(line)) break;
+      if (/^ {2}\.\s*:\s*$/.test(line)) { inRoot = true; section = null; continue; }
+      if (inRoot && /^ {2}\S/.test(line)) { inRoot = false; section = null; continue; }
+      if (inRoot) {
+        const sectionMatch = line.match(/^ {4}(dependencies|devDependencies|optionalDependencies):\s*$/);
+        if (sectionMatch) { section = sectionMatch[1]; continue; }
+        if (/^ {4}\S/.test(line)) { section = null; continue; }
+        if (section) {
+          const depMatch = line.match(/^ {6}([^:\s][^:]*):\s*$/);
+          if (depMatch) deps.add(depMatch[1].replace(/^['"]|['"]$/g, ''));
+        }
+      }
+      continue;
+    }
+  }
+  if (deps.size === 0) {
+    // lockfileVersion < 6: top-level dependency sections instead of importers.
+    let topSection = null;
+    for (const line of lines) {
+      const sectionMatch = line.match(/^(dependencies|devDependencies|optionalDependencies):\s*$/);
+      if (sectionMatch) { topSection = sectionMatch[1]; continue; }
+      if (/^\S/.test(line)) { topSection = null; continue; }
+      if (topSection) {
+        const depMatch = line.match(/^ {2}([^:\s][^:]*):\s*$/);
+        if (depMatch) deps.add(depMatch[1].replace(/^['"]|['"]$/g, ''));
+      }
+    }
+  }
+  return deps;
+}
+
 function tally(findings) {
   return {
     errors: findings.filter((f) => f.severity === 'error').length,
@@ -173,6 +213,21 @@ export function checkProject(root = '.') {
       }
     } catch (error) {
       add('invalid-lockfile', 'warn', 'package-lock.json is not valid JSON', error.message, 'Regenerate the lockfile with npm install.');
+    }
+  } else if (fs.existsSync(path.join(absoluteRoot, 'pnpm-lock.yaml'))) {
+    try {
+      const pnpmDeps = pnpmRootDeps(fs.readFileSync(path.join(absoluteRoot, 'pnpm-lock.yaml'), 'utf8'));
+      for (const field of depFields) {
+        for (const name of Object.keys(pkg[field] || {})) {
+          if (!pnpmDeps.has(name)) {
+            add(`lock-missing-${name}`, 'warn', `Lockfile missing ${name}`,
+              `${name} is in ${field} but not in the pnpm-lock.yaml root importer.`,
+              'Run pnpm install to sync the lockfile.');
+          }
+        }
+      }
+    } catch (error) {
+      add('invalid-lockfile', 'warn', 'pnpm-lock.yaml could not be read', error.message, 'Regenerate the lockfile with pnpm install.');
     }
   }
 
