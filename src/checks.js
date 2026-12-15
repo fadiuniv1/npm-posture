@@ -217,7 +217,17 @@ export function checkProject(root = '.') {
     let lock;
     try {
       lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-      const rootEntry = lock.packages?.[''] || {};
+      // lockfileVersion 1 (npm 5/6) has no packages[""]; the root deps live
+      // under top-level "dependencies" and cover dev/optional too.
+      const legacyDeps = lock.dependencies;
+      const rootEntry = lock.packages?.[''] || (legacyDeps
+        ? {
+          version: lock.version,
+          dependencies: legacyDeps,
+          devDependencies: legacyDeps,
+          optionalDependencies: legacyDeps,
+        }
+        : {});
       if (pkg.version && rootEntry.version && pkg.version !== rootEntry.version) {
         add('lock-version-drift', 'warn', 'Lockfile version drift',
           `package.json is ${pkg.version}, lockfile is ${rootEntry.version}.`,

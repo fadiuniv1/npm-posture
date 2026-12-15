@@ -74,6 +74,32 @@ test('detects lockfile drift and missing bin files', (t) => {
   assert.ok(ids.includes('missing-bin-demo'));
 });
 
+test('legacy lockfile v1 dependencies are not reported missing', (t) => {
+  const tmp = tempDir();
+  t.after(tmp.cleanup);
+  tmp.write('package.json', {
+    name: 'demo',
+    version: '1.0.0',
+    license: 'MIT',
+    description: 'demo',
+    repository: 'https://github.com/x/demo',
+    engines: { node: '>=18' },
+    dependencies: { leftpad: '^1.0.0' },
+    devDependencies: { tap: '^16.0.0' },
+  });
+  // npm 5/6 shape: no "packages" map, only top-level dependencies.
+  tmp.write('package-lock.json', {
+    name: 'demo',
+    version: '1.0.0',
+    lockfileVersion: 1,
+    dependencies: { leftpad: { version: '1.0.0' }, tap: { version: '16.0.0' } },
+  });
+  const r = checkProject(tmp.dir);
+  const ids = r.findings.map((f) => f.id);
+  assert.ok(!ids.includes('lock-missing-leftpad'), ids.join(','));
+  assert.ok(!ids.includes('lock-missing-tap'), ids.join(','));
+});
+
 test('pnpm and yarn lockfiles satisfy the lockfile check', (t) => {
   for (const lockfile of ['pnpm-lock.yaml', 'yarn.lock']) {
     const tmp = tempDir();
