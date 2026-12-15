@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- e2e tests resolve the CLI path with `fileURLToPath`, so they pass on Windows
+  checkouts whose path contains spaces.
+- Legacy `package-lock.json` v1 root dependencies are no longer reported as
+  missing.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-const BIN = new URL('../bin/npm-posture.js', import.meta.url).pathname
-  .replace(/^\/(?=[A-Za-z]:)/, '');
+const BIN = fileURLToPath(new URL('../bin/npm-posture.js', import.meta.url));
 
 function runCli(args, cwd) {
   const result = spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', cwd, timeout: 60000 });
